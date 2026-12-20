@@ -1,5 +1,5 @@
 import os
-from typing import List
+from typing import List, Optional
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
@@ -23,15 +23,16 @@ class DocumentProcessor:
             length_function=len,
         )
         
-    def load_pdf(self, file_path: str) -> List[Document]:
+    def load_pdf(self, file_path: str, source_name: Optional[str] = None) -> List[Document]:
         """
-        Load a PDF document and split it into chunks.
+        Load a PDF document.
         
         Args:
             file_path: Path to the PDF file
+            source_name: Optional display filename to store in metadata
             
         Returns:
-            List of document chunks with metadata
+            List of document pages with metadata
         """
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"File not found: {file_path}")
@@ -41,7 +42,7 @@ class DocumentProcessor:
             documents = loader.load()
             
             # Add filename to metadata
-            filename = os.path.basename(file_path)
+            filename = source_name or os.path.basename(file_path)
             for doc in documents:
                 doc.metadata["source"] = filename
                 
@@ -61,15 +62,16 @@ class DocumentProcessor:
         """
         return self.text_splitter.split_documents(documents)
     
-    def process_document(self, file_path: str) -> List[Document]:
+    def process_document(self, file_path: str, source_name: Optional[str] = None) -> List[Document]:
         """
         Process a document: load and chunk it.
         
         Args:
             file_path: Path to the document
+            source_name: Optional display filename to store in metadata
             
         Returns:
             List of processed document chunks
         """
-        documents = self.load_pdf(file_path)
-        return self.chunk_documents(documents) 
+        documents = self.load_pdf(file_path, source_name=source_name)
+        return self.chunk_documents(documents)

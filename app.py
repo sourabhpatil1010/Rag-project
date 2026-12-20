@@ -88,6 +88,10 @@ if "chat_history" not in st.session_state:
 
 def process_document(uploaded_file):
     """Process an uploaded document."""
+    if uploaded_file.name in [f["name"] for f in st.session_state.uploaded_files]:
+        st.info(f"'{uploaded_file.name}' has already been processed.")
+        return
+
     # Create a temporary file
     with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as tmp_file:
         # Write the uploaded file data to the temporary file
@@ -95,19 +99,20 @@ def process_document(uploaded_file):
         tmp_path = tmp_file.name
     
     try:
-        # Process the document
-        chunks = st.session_state.processor.process_document(tmp_path)
+        # Process the document using the original filename as source metadata
+        chunks = st.session_state.processor.process_document(
+            tmp_path, source_name=uploaded_file.name
+        )
         
         # Add to vector store
         st.session_state.vector_store.add_documents(chunks)
         
-        # Add to uploaded files list if not already there
-        if uploaded_file.name not in [f["name"] for f in st.session_state.uploaded_files]:
-            st.session_state.uploaded_files.append({
-                "name": uploaded_file.name,
-                "size": uploaded_file.size,
-                "chunks": len(chunks)
-            })
+        # Record uploaded file metadata
+        st.session_state.uploaded_files.append({
+            "name": uploaded_file.name,
+            "size": uploaded_file.size,
+            "chunks": len(chunks)
+        })
     except Exception as e:
         st.error(f"Error processing document: {str(e)}")
     finally:
@@ -115,10 +120,11 @@ def process_document(uploaded_file):
         os.unlink(tmp_path)
 
 def clear_documents():
-    """Clear all uploaded documents and reset the vector store."""
+    """Clear all uploaded documents, chat history, and reset the vector store."""
     st.session_state.vector_store = VectorStore()
     st.session_state.uploaded_files = []
     st.session_state.rag = RAG(st.session_state.vector_store)
+    st.session_state.chat_history = []
 
 # App header with author info
 st.title("🤖 Document Assistant")
@@ -212,18 +218,6 @@ with col1:
         })
 
         st.rerun()
-    
-    # Display chat history
-    if st.session_state.chat_history:
-        st.header("💭 Conversation History")
-        for i, chat in enumerate(st.session_state.chat_history):
-            with st.container():
-                st.markdown(f"""
-                <div class="interactive-box" style="border-color: #2196F3;">
-                    <b>You:</b> {chat['question']}<br><br>
-                    <b>Assistant:</b> {chat['answer']}
-                </div>
-                """, unsafe_allow_html=True)
 
 with col2:
     st.header("🔍 RAG Architecture")
@@ -240,14 +234,9 @@ with col2:
     
     # System stats
     st.header("📊 System Statistics")
+    total_chunks = sum(doc["chunks"] for doc in st.session_state.uploaded_files)
     col_stats1, col_stats2 = st.columns(2)
     with col_stats1:
-        if st.session_state.uploaded_files:
-            total_chunks = sum(doc["chunks"] for doc in st.session_state.uploaded_files)
-            st.metric("📚 Documents", len(st.session_state.uploaded_files))
+        st.metric("📚 Documents", len(st.session_state.uploaded_files))
     with col_stats2:
-        if st.session_state.uploaded_files:
-            st.metric("🧩 Total Chunks", total_chunks)
-        else:
-            st.metric("📚 Documents", 0)
-            st.metric("🧩 Total Chunks", 0) 
+        st.metric("🧩 Total Chunks", total_chunks) 
