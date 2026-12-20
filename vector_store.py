@@ -1,5 +1,5 @@
 import os
-import os
+import pickle
 import faiss
 import numpy as np
 from typing import List
@@ -30,15 +30,16 @@ class VectorStore:
         Args:
             documents: List of documents to add
         """
-        if not documents:
+        valid_docs = [doc for doc in documents if isinstance(doc, Document)]
+        if not valid_docs:
             return
             
         try:
-            texts = [doc.page_content for doc in documents if isinstance(doc, Document)]
+            texts = [doc.page_content for doc in valid_docs]
             embeddings = self.model.encode(texts)
             
             # Add documents to the store
-            self.documents.extend(documents)
+            self.documents.extend(valid_docs)
             
             # Add embeddings to the index
             if len(embeddings) > 0:
@@ -67,10 +68,10 @@ class VectorStore:
             # Search the index
             D, I = self.index.search(np.array(query_embedding).astype('float32'), k)
             
-            # Return the top k documents
+            # Return the top k documents (FAISS returns -1 when fewer than k vectors exist)
             results: List[Document] = []
             for idx in I[0]:
-                if idx < len(self.documents):
+                if 0 <= idx < len(self.documents):
                     results.append(self.documents[idx])
             return results
         except Exception as e:
@@ -78,22 +79,28 @@ class VectorStore:
     
     def save_index(self, path: str) -> None:
         """
-        Save the FAISS index to disk.
+        Save the FAISS index and associated documents to disk.
         
         Args:
             path: Path to save the index
         """
         faiss.write_index(self.index, path)
+        with open(f"{path}.docs.pkl", "wb") as f:
+            pickle.dump(self.documents, f)
         
     def load_index(self, path: str) -> None:
         """
-        Load a FAISS index from disk.
+        Load a FAISS index and associated documents from disk.
         
         Args:
             path: Path to the saved index
         """
         if os.path.exists(path):
             self.index = faiss.read_index(path)
+            docs_path = f"{path}.docs.pkl"
+            if os.path.exists(docs_path):
+                with open(docs_path, "rb") as f:
+                    self.documents = pickle.load(f)
         else:
             # this mirrors the behaviour in DocumentProcessor.load_pdf
             raise FileNotFoundError(f"Index file not found: {path}")

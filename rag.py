@@ -1,10 +1,7 @@
 import os
-from typing import List, cast
+from typing import Optional, cast
 from dotenv import load_dotenv
 import google.generativeai as genai
-
-from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.documents import Document
 
 load_dotenv()
 
@@ -14,12 +11,16 @@ class RAG:
 
     def __init__(self, vector_store):
         self.vector_store = vector_store
+        self.model: Optional[genai.GenerativeModel] = None
 
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-
-        self.model = genai.GenerativeModel("models/gemini-2.5-flash")
+        api_key = os.getenv("GEMINI_API_KEY")
+        if api_key:
+            genai.configure(api_key=api_key)
+            self.model = genai.GenerativeModel("models/gemini-2.5-flash")
 
     def generate_answer(self, query: str, k: int = 4) -> str:
+        if self.model is None:
+            return "Error: GEMINI_API_KEY is not set. Please configure it in your .env file."
 
         docs = self.vector_store.similarity_search(query, k=k)
 
